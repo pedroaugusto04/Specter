@@ -25,6 +25,11 @@ import {
   buildFailedRunUpdate,
   buildRecoveryCompilationAttemptRun,
 } from '../mappers/runBuilder.js';
+import {
+  buildSuccessfulCompilationJobPatch,
+  buildSuccessfulCompilationRunInput,
+  toConfigurationRequest,
+} from '../mappers/compilationMapper.js';
 import { assertExecutionLease } from '../queues/executionLease.js';
 import { CompilationReason, type IJobScheduler } from '../queues/scheduler.interface.js';
 import type { IJobRepository, UpdateJobPatch } from '../repositories/jobRepository.js';
@@ -230,30 +235,15 @@ export class CompilationService implements ICompilationControl {
       abortController.signal.throwIfAborted();
 
       const isRecovery = reason === CompilationReason.Recovery;
-      const failure = run?.extractionReport;
-      const configured = await this.deps.configurationPipeline.configure({
-        jobId: job.id,
-        url: job.url,
-        prompt: job.userPrompt,
-        intent: isRecovery ? job.extractionPlan?.intent : undefined,
-        recovery:
-          isRecovery && failure
-            ? {
-                failure: {
-                  failureCode: failure.failureCode,
-                  failureReason: failure.failureReason,
-                  quality: failure.quality,
-                  issues: failure.issues.slice(0, 8),
-                  evidence: failure.evidence?.slice(0, 8),
-                },
-                previousStrategy: job.extractionPlan?.strategy,
-              }
-            : undefined,
-        storageState: context.storageState,
-        pageLanguage: context.pageLanguage,
-        captureScreenshot: job.captureScreenshotOnChange,
-        signal: abortController.signal,
-      });
+      const configured = await this.deps.configurationPipeline.configure(
+        toConfigurationRequest({
+          job,
+          run,
+          reason,
+          context,
+          signal: abortController.signal,
+        })
+      );
       abortController.signal.throwIfAborted();
 
       if (!isAcceptedExtractionQuality(configured.execution.report.quality)) {
@@ -303,22 +293,14 @@ export class CompilationService implements ICompilationControl {
         job.cronExpression
       );
       const completedRun = await this.deps.jobRepository.commitRun(
-        {
-          ...prepared.run,
-          id: run?.id,
-          recoveredAutomatically: Boolean(run),
-          chargeUsage: 'compilation',
-        },
+        buildSuccessfulCompilationRunInput(prepared.run, run?.id),
         prepared.deliveries,
-        {
+        buildSuccessfulCompilationJobPatch({
           extractionPlan: compiledSchema,
           planRevision,
           contractRevision,
-          status: JobStatus.Active,
-          lastError: null,
-          lastFailureAlertAt: null,
-          bullmqRepeatableKey: repeatableKey,
-        },
+          repeatableKey,
+        }),
         job.updatedAt
       );
       const updatedJob = await this.deps.jobRepository.findById(job.id);
