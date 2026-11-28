@@ -46,7 +46,6 @@ export function CreateJobModal({
       confirmMessage="You have unsaved changes. Closing now will discard your input. Are you sure you want to close?"
     >
       <CreateJobForm
-        isModal
         user={user}
         onAuthenticated={onAuthenticated}
         onStepChange={setStep}

@@ -85,6 +85,36 @@ describe('Telegram & Webhook Notification Providers & Dispatcher', () => {
     expect(capturedBody!.text).not.toContain('UTC');
   });
 
+  it('TelegramNotificationProvider formats failure alert message with minimal standard emojis', async () => {
+    const telegramProvider = new TelegramNotificationProvider('server-bot-token-env');
+    const failureAlert: AlertPayload = {
+      kind: 'failure',
+      to: 'alerts@example.com',
+      subject: '[Specter] Attention Required: Pricing Monitor',
+      jobId: '00000000-0000-0000-0000-000000000001',
+      monitorName: 'Pricing Monitor',
+      targetUrl: 'https://example.com/pricing',
+      userPrompt: 'Track tier prices',
+      detectedAt: new Date('2026-11-02T12:00:00Z'),
+      errorTitle: 'Authentication Expired',
+      errorDescription: 'Target responded with 401 Unauthorized',
+      nextStep: 'Please update your session cookies in monitor settings.',
+    };
+
+    const text = telegramProvider.formatAlertMessage(failureAlert);
+    expect(text).toContain('⚠️ <b>[Specter] Attention Required</b>');
+    expect(text).toContain('🎯 <b>Monitor:</b> Pricing Monitor');
+    expect(text).toContain('🔗 <b>Target:</b> <a href="https://example.com/pricing">https://example.com/pricing</a>');
+    expect(text).toContain('⏱ <b>Time:</b>');
+    expect(text).toContain('<b>Issue:</b> Authentication Expired');
+    expect(text).toContain('<b>Details:</b> Target responded with 401 Unauthorized');
+    expect(text).toContain('<b>Action Needed:</b> Please update your session cookies in monitor settings.');
+    // Ensure extraneous emojis are not present
+    expect(text).not.toContain('❌');
+    expect(text).not.toContain('📝');
+    expect(text).not.toContain('👉');
+  });
+
   it('TelegramNotificationProvider formats alert with custom payload timezone', async () => {
     let capturedBody: Record<string, unknown> | null = null;
     global.fetch = vi.fn().mockImplementation(async (_url, init) => {

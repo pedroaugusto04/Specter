@@ -135,6 +135,24 @@ export function getApiBaseUrl(): string {
     .replace(/\/api$/, '');
 }
 
+let inflightRefresh: Promise<boolean> | null = null;
+
+async function refreshAuthSession(baseUrl: string): Promise<boolean> {
+  if (!inflightRefresh) {
+    inflightRefresh = fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        inflightRefresh = null;
+      });
+  }
+  return inflightRefresh;
+}
+
 async function request<T>(path: string, init?: RequestInit, isRetry = false): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const hasBody = init?.body !== undefined && init?.body !== null;
@@ -154,13 +172,8 @@ async function request<T>(path: string, init?: RequestInit, isRetry = false): Pr
   });
 
   if (response.status === 401 && !isRetry && !path.startsWith('/api/auth/')) {
-    const refreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-    }).catch(() => null);
-
-    if (refreshRes?.ok) {
+    const refreshed = await refreshAuthSession(baseUrl);
+    if (refreshed) {
       return request<T>(path, init, true);
     }
   }

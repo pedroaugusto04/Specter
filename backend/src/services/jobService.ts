@@ -111,7 +111,7 @@ export class JobService {
       : null;
     const cronExpression = this.assertValidCron(request.cronExpression ?? '0 */6 * * *');
 
-    const existingJobs = await this.deps.jobRepository.findAll(undefined, request.userId);
+    const existingJobs = await this.deps.jobRepository.findNamesByUserId(request.userId);
     const existingNames = existingJobs.map((job) => job.name);
     const name = request.name?.trim() || this.nextMonitorName(existingNames);
     this.assertUniqueMonitorName(name, existingNames);
@@ -181,7 +181,7 @@ export class JobService {
 
     if (request.name !== undefined) {
       const name = request.name.trim();
-      const existingNames = (await this.deps.jobRepository.findAll(undefined, existing.userId))
+      const existingNames = (await this.deps.jobRepository.findNamesByUserId(existing.userId))
         .filter((job) => job.id !== id)
         .map((job) => job.name);
       this.assertUniqueMonitorName(name, existingNames);

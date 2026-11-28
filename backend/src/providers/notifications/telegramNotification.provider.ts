@@ -35,9 +35,9 @@ function formatFailureAlertMessage(payload: FailureAlertPayload): string {
 
   lines.push(
     '',
-    `❌ <b>Issue:</b> ${escapeHtml(payload.errorTitle)}`,
-    `📝 <b>Details:</b> ${escapeHtml(payload.errorDescription)}`,
-    `👉 <b>Action Needed:</b> ${escapeHtml(payload.nextStep)}`,
+    `<b>Issue:</b> ${escapeHtml(payload.errorTitle)}`,
+    `<b>Details:</b> ${escapeHtml(payload.errorDescription)}`,
+    `<b>Action Needed:</b> ${escapeHtml(payload.nextStep)}`,
     '',
     `⏱ <b>Time:</b> ${detectedTime}`,
     '',

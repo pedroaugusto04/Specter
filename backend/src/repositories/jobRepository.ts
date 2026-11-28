@@ -14,6 +14,7 @@ import {
   userMonthlyUsage,
 } from '../db/schema.js';
 import { PersistenceError, RunNotFoundError, StaleMonitorStateError } from '../errors/domainErrors.js';
+import { DashboardMapper } from '../mappers/dashboardMapper.js';
 import { JobMapper } from '../mappers/jobMapper.js';
 import { buildBeginRunValues, buildCancelledRunPatch } from '../mappers/runBuilder.js';
 import type { AlertDelivery } from '../notifications/contracts.js';
@@ -108,6 +109,7 @@ export interface IJobRepository {
   createJob(input: CreateJobInput): Promise<ScrapingJobEntity>;
   findById(id: string): Promise<ScrapingJobEntity | null>;
   findAll(statusFilter?: JobStatus, userId?: string): Promise<ScrapingJobEntity[]>;
+  findNamesByUserId(userId: string): Promise<Array<{ id: string; name: string }>>;
   findPage(input: {
     status?: JobStatusFilter;
     userId: string;
@@ -271,6 +273,13 @@ export class DrizzleJobRepository implements IJobRepository {
         : await query.orderBy(desc(scrapingJobs.createdAt));
 
     return rows.map(JobMapper.rowToEntity);
+  }
+
+  async findNamesByUserId(userId: string): Promise<Array<{ id: string; name: string }>> {
+    return this.db
+      .select({ id: scrapingJobs.id, name: scrapingJobs.name })
+      .from(scrapingJobs)
+      .where(eq(scrapingJobs.userId, userId));
   }
 
   async findPage(input: {
@@ -723,14 +732,14 @@ export class DrizzleJobRepository implements IJobRepository {
         : this.db.select(runCountsSelection).from(jobRuns),
     ]);
 
-    return {
-      totalJobs: jobCounts?.totalJobs ?? 0,
-      activeJobs: jobCounts?.activeJobs ?? 0,
-      recoveringOrCompilingJobs: jobCounts?.recoveringOrCompilingJobs ?? 0,
-      failedOrPausedJobs: jobCounts?.failedOrPausedJobs ?? 0,
-      totalRuns: runCounts?.totalRuns ?? 0,
-      DetectedChangesCount: runCounts?.changesCount ?? 0,
-    };
+    return DashboardMapper.toDto({
+      totalJobs: jobCounts?.totalJobs,
+      activeJobs: jobCounts?.activeJobs,
+      recoveringOrCompilingJobs: jobCounts?.recoveringOrCompilingJobs,
+      failedOrPausedJobs: jobCounts?.failedOrPausedJobs,
+      totalRuns: runCounts?.totalRuns,
+      changesCount: runCounts?.changesCount,
+    });
   }
 
   async countActiveJobsByUserId(userId: string): Promise<number> {

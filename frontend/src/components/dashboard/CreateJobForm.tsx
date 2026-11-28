@@ -13,7 +13,6 @@ import { getBrowserTimezone } from '@/lib/utils';
 
 import { AuthForm } from '@/components/auth/AuthForm';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input, Textarea } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -38,7 +37,6 @@ export interface CreateJobFormProps {
   onCreated: () => void;
   onCancel?: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
-  isModal?: boolean;
 }
 
 export function CreateJobForm({
@@ -48,7 +46,6 @@ export function CreateJobForm({
   onCreated,
   onCancel,
   onDirtyChange,
-  isModal = false,
 }: CreateJobFormProps) {
   const modal = useModal();
   const userEmail = user?.email?.trim() || '';
@@ -309,18 +306,7 @@ export function CreateJobForm({
       </div>
     );
 
-    if (isModal) {
-      return authStepContent;
-    }
-
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Sign in to activate monitor</CardTitle>
-        </CardHeader>
-        <CardContent>{authStepContent}</CardContent>
-      </Card>
-    );
+    return authStepContent;
   }
 
   const formContent = (
@@ -595,16 +581,5 @@ export function CreateJobForm({
     </form>
   );
 
-  if (isModal) {
-    return formContent;
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">New Monitor</CardTitle>
-      </CardHeader>
-      <CardContent>{formContent}</CardContent>
-    </Card>
-  );
+  return formContent;
 }

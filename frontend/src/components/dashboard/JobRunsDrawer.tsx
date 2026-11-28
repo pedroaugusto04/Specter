@@ -113,6 +113,9 @@ export function JobRunsDrawer({
     PAGINATION_TIMESERIES_PAGE_SIZE
   );
   const [versionPage, setVersionPage] = React.useState(1);
+  const [activeTab, setActiveTab] = React.useState<'runs' | 'timeline' | 'schema' | 'versions'>(
+    'runs'
+  );
   const { confirm, alert } = useModal();
 
   React.useEffect(() => {
@@ -123,13 +126,13 @@ export function JobRunsDrawer({
 
   const { data, isLoading: loading } = useJobRunsQuery(job?.id, page, pageSize);
   const { data: timeseriesData } = useJobTimeseriesQuery(
-    job?.id,
+    activeTab === 'timeline' ? job?.id : undefined,
     chartRange,
     timeseriesPage,
     timeseriesPageSize
   );
   const { data: versionsData, isLoading: versionsLoading } = useJobVersionsQuery(
-    job?.id,
+    activeTab === 'versions' ? job?.id : undefined,
     versionPage
   );
   const rollbackMutation = useRollbackJobMutation();
@@ -163,9 +166,6 @@ export function JobRunsDrawer({
   const latestScreenshotRun = runsWithScreenshot[0] ?? null;
   const priorScreenshotRun = runsWithScreenshot[1] ?? null;
 
-  const [activeTab, setActiveTab] = React.useState<'runs' | 'timeline' | 'schema' | 'versions'>(
-    'runs'
-  );
   const [selectedRunId, setSelectedRunId] = React.useState<string | null>(null);
   const [selectedScreenshot, setSelectedScreenshot] = React.useState<string | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);

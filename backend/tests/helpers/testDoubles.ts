@@ -311,6 +311,11 @@ export class InMemoryJobRepository implements IJobRepository {
     const job = this.jobs.get(id);
     return job ? { ...job } : null;
   }
+  async findNamesByUserId(userId: string): Promise<Array<{ id: string; name: string }>> {
+    return Array.from(this.jobs.values())
+      .filter((job) => job.userId === userId)
+      .map((job) => ({ id: job.id, name: job.name }));
+  }
   async findAll(statusFilter?: JobStatus, userId?: string): Promise<ScrapingJobEntity[]> {
     const all = Array.from(this.jobs.values());
     const filtered = all.filter((j) => {
