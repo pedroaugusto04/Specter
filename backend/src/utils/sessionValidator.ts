@@ -51,48 +51,76 @@ function decodeJwtExpMs(rawValue: string): number | null {
   }
 }
 
-function inspectExpiredCookies(
+interface JwtExpirySummary {
+  hasValidJwt: boolean;
+  firstExpiredDetail?: string;
+}
+
+function isCookieExpired(cookie: PlaywrightStorageState['cookies'][number], nowMs: number): boolean {
+  return cookie.expires > 0 && cookie.expires * 1000 <= nowMs;
+}
+
+function inspectCookies(
   cookies: PlaywrightStorageState['cookies'],
   targetHost: string,
   nowMs: number
-): SessionExpiryInspection | null {
+): {
+  relevantCount: number;
+  cookiesWithExpiryCount: number;
+  expiredCookiesCount: number;
+  hasValidPersistentCookie: boolean;
+  jwt: JwtExpirySummary;
+} {
   const relevantCookies = (cookies ?? []).filter((cookie) =>
     domainMatches(cookie.domain, targetHost)
   );
-  if (relevantCookies.length === 0) return null;
 
-  // 1. Check if any cookie value itself contains an expired JWT token (e.g. NextAuth, Supabase, Auth0)
+  let hasValidJwt = false;
+  let firstExpiredDetail: string | undefined;
+  let hasValidPersistentCookie = false;
+  let cookiesWithExpiryCount = 0;
+  let expiredCookiesCount = 0;
+
   for (const cookie of relevantCookies) {
+    if (cookie.expires > 0) {
+      cookiesWithExpiryCount += 1;
+      if (isCookieExpired(cookie, nowMs)) {
+        expiredCookiesCount += 1;
+      }
+    }
+
     const expMs = cookie.value ? decodeJwtExpMs(cookie.value) : null;
-    if (expMs !== null && expMs <= nowMs) {
-      return {
-        isExpired: true,
-        reason: 'JWT_EXPIRED',
-        detail: `Auth token in cookie (${cookie.name}) expired at ${new Date(expMs).toISOString()}.`,
-      };
+    if (expMs !== null) {
+      if (expMs > nowMs && !isCookieExpired(cookie, nowMs)) {
+        hasValidJwt = true;
+      } else if (expMs <= nowMs && !firstExpiredDetail) {
+        firstExpiredDetail = `Auth token in cookie (${cookie.name}) expired at ${new Date(expMs).toISOString()}.`;
+      }
+      continue;
+    }
+
+    if (cookie.expires > 0 && cookie.expires * 1000 > nowMs) {
+      hasValidPersistentCookie = true;
     }
   }
 
-  // 2. Check if all cookies with expiry timestamps are in the past (RFC 6265)
-  const cookiesWithExpiry = relevantCookies.filter((cookie) => cookie.expires > 0);
-  const expiredCookies = cookiesWithExpiry.filter((cookie) => cookie.expires * 1000 <= nowMs);
-
-  if (cookiesWithExpiry.length > 0 && expiredCookies.length === relevantCookies.length) {
-    return {
-      isExpired: true,
-      reason: 'COOKIES_EXPIRED',
-      detail: `All ${relevantCookies.length} session cookies for ${targetHost} expired.`,
-    };
-  }
-
-  return null;
+  return {
+    relevantCount: relevantCookies.length,
+    cookiesWithExpiryCount,
+    expiredCookiesCount,
+    hasValidPersistentCookie,
+    jwt: { hasValidJwt, firstExpiredDetail },
+  };
 }
 
-function inspectExpiredJwtTokens(
+function inspectLocalStorageJwtTokens(
   origins: PlaywrightStorageState['origins'],
   targetHost: string,
   nowMs: number
-): SessionExpiryInspection | null {
+): JwtExpirySummary {
+  let hasValidJwt = false;
+  let firstExpiredDetail: string | undefined;
+
   for (const originEntry of origins ?? []) {
     const originHost = parseHostname(originEntry.origin);
     if (!originHost) continue;
@@ -102,23 +130,24 @@ function inspectExpiredJwtTokens(
 
     for (const item of originEntry.localStorage ?? []) {
       const expMs = item.value ? decodeJwtExpMs(item.value) : null;
-      if (expMs !== null && expMs <= nowMs) {
-        return {
-          isExpired: true,
-          reason: 'JWT_EXPIRED',
-          detail: `Auth token in localStorage (${item.name}) expired at ${new Date(expMs).toISOString()}.`,
-        };
+      if (expMs === null) continue;
+
+      if (expMs > nowMs) {
+        hasValidJwt = true;
+      } else if (!firstExpiredDetail) {
+        firstExpiredDetail = `Auth token in localStorage (${item.name}) expired at ${new Date(expMs).toISOString()}.`;
       }
     }
   }
 
-  return null;
+  return { hasValidJwt, firstExpiredDetail };
 }
 
 /**
  * 100% deterministic check of cookie expiration timestamps (RFC 6265)
- * and JWT exp claims (RFC 7519) in localStorage.
+ * and JWT exp claims (RFC 7519) in cookies and localStorage.
  * Runs before browser launch to avoid wasting resources on guaranteed-dead sessions.
+ * Keeps the session alive if a longer-lived valid token (e.g. refresh token) is present.
  */
 export function inspectStorageStateExpiry(
   storageState: PlaywrightStorageState,
@@ -128,10 +157,39 @@ export function inspectStorageStateExpiry(
   const targetHost = parseHostname(targetUrl);
   if (!targetHost) return { isExpired: false };
 
-  return (
-    inspectExpiredCookies(storageState.cookies, targetHost, nowMs) ??
-    inspectExpiredJwtTokens(storageState.origins, targetHost, nowMs) ?? { isExpired: false }
-  );
+  const cookieSummary = inspectCookies(storageState.cookies, targetHost, nowMs);
+  const localStorageJwt = inspectLocalStorageJwtTokens(storageState.origins, targetHost, nowMs);
+
+  const hasValidJwt = cookieSummary.jwt.hasValidJwt || localStorageJwt.hasValidJwt;
+  if (hasValidJwt) {
+    return { isExpired: false };
+  }
+
+  const firstExpiredJwtDetail =
+    cookieSummary.jwt.firstExpiredDetail ?? localStorageJwt.firstExpiredDetail;
+  if (firstExpiredJwtDetail) {
+    if (cookieSummary.hasValidPersistentCookie) {
+      return { isExpired: false };
+    }
+    return {
+      isExpired: true,
+      reason: 'JWT_EXPIRED',
+      detail: firstExpiredJwtDetail,
+    };
+  }
+
+  if (
+    cookieSummary.cookiesWithExpiryCount > 0 &&
+    cookieSummary.expiredCookiesCount === cookieSummary.relevantCount
+  ) {
+    return {
+      isExpired: true,
+      reason: 'COOKIES_EXPIRED',
+      detail: `All ${cookieSummary.relevantCount} session cookies for ${targetHost} expired.`,
+    };
+  }
+
+  return { isExpired: false };
 }
 
 /**

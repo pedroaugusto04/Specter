@@ -183,6 +183,194 @@ describe('sessionValidator', () => {
       expect(result.isExpired).toBe(true);
       expect(result.reason).toBe('JWT_EXPIRED');
     });
+
+    it('returns not expired when an expired access JWT cookie coexists with a valid refresh JWT cookie', () => {
+      const nowSec = 1700000000;
+      const nowMs = nowSec * 1000;
+      const expiredPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 300 })
+      ).toString('base64');
+      const validPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec + 86400 * 7 })
+      ).toString('base64');
+
+      const state: PlaywrightStorageState = {
+        cookies: [
+          {
+            name: 'access_token',
+            value: `eyJhbGciOiJIUzI1NiJ9.${expiredPayload}.sig`,
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec + 86400,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'refresh_token',
+            value: `eyJhbGciOiJIUzI1NiJ9.${validPayload}.sig`,
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec + 86400 * 7,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      };
+
+      const result = inspectStorageStateExpiry(state, 'https://app.feconnect.com.br/home', nowMs);
+      expect(result.isExpired).toBe(false);
+    });
+
+    it('returns not expired when an expired access JWT in localStorage coexists with a valid refresh JWT in localStorage', () => {
+      const nowSec = 1700000000;
+      const nowMs = nowSec * 1000;
+      const expiredPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 300 })
+      ).toString('base64');
+      const validPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec + 86400 * 7 })
+      ).toString('base64');
+
+      const state: PlaywrightStorageState = {
+        cookies: [],
+        origins: [
+          {
+            origin: 'https://app.feconnect.com.br',
+            localStorage: [
+              {
+                name: 'access_token',
+                value: `eyJhbGciOiJIUzI1NiJ9.${expiredPayload}.sig`,
+              },
+              {
+                name: 'refresh_token',
+                value: `eyJhbGciOiJIUzI1NiJ9.${validPayload}.sig`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const result = inspectStorageStateExpiry(state, 'https://app.feconnect.com.br/home', nowMs);
+      expect(result.isExpired).toBe(false);
+    });
+
+    it('returns not expired when an expired access JWT coexists with a valid opaque persistent cookie', () => {
+      const nowSec = 1700000000;
+      const nowMs = nowSec * 1000;
+      const expiredPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 300 })
+      ).toString('base64');
+
+      const state: PlaywrightStorageState = {
+        cookies: [
+          {
+            name: 'access_token',
+            value: `eyJhbGciOiJIUzI1NiJ9.${expiredPayload}.sig`,
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec + 3600,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'refresh_token',
+            value: 'opaque-refresh-token-value',
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec + 86400 * 30,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      };
+
+      const result = inspectStorageStateExpiry(state, 'https://app.feconnect.com.br/home', nowMs);
+      expect(result.isExpired).toBe(false);
+    });
+
+    it('returns not expired when an expired localStorage JWT coexists with a valid opaque persistent cookie', () => {
+      const nowSec = 1700000000;
+      const nowMs = nowSec * 1000;
+      const expiredPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 300 })
+      ).toString('base64');
+
+      const state: PlaywrightStorageState = {
+        cookies: [
+          {
+            name: 'refresh_token',
+            value: 'opaque-refresh-token-value',
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec + 86400 * 30,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [
+          {
+            origin: 'https://app.feconnect.com.br',
+            localStorage: [
+              {
+                name: 'access_token',
+                value: `eyJhbGciOiJIUzI1NiJ9.${expiredPayload}.sig`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const result = inspectStorageStateExpiry(state, 'https://app.feconnect.com.br/home', nowMs);
+      expect(result.isExpired).toBe(false);
+    });
+
+    it('detects JWT_EXPIRED when both access JWT and refresh token are expired', () => {
+      const nowSec = 1700000000;
+      const nowMs = nowSec * 1000;
+      const expiredAccessPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 7200 })
+      ).toString('base64');
+      const expiredRefreshPayload = Buffer.from(
+        JSON.stringify({ sub: 'user_1', exp: nowSec - 60 })
+      ).toString('base64');
+
+      const state: PlaywrightStorageState = {
+        cookies: [
+          {
+            name: 'access_token',
+            value: `eyJhbGciOiJIUzI1NiJ9.${expiredAccessPayload}.sig`,
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec - 7200,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'refresh_token',
+            value: `eyJhbGciOiJIUzI1NiJ9.${expiredRefreshPayload}.sig`,
+            domain: 'app.feconnect.com.br',
+            path: '/',
+            expires: nowSec - 60,
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      };
+
+      const result = inspectStorageStateExpiry(state, 'https://app.feconnect.com.br/home', nowMs);
+      expect(result.isExpired).toBe(true);
+      expect(result.reason).toBe('JWT_EXPIRED');
+    });
   });
 
   describe('isAuthFailureStatusCode', () => {
