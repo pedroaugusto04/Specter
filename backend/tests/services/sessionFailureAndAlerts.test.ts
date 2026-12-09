@@ -100,7 +100,7 @@ describe('Deterministic session expiration and failure alerts', () => {
     expect(updatedJob?.lastFailureAlertAt).toBeInstanceOf(Date);
   });
 
-  it('enforces 24h cooldown and does not spam failure alerts on recurring failures', async () => {
+  it('sends only one failure alert per incident even across multiple days of recurring failures', async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const expiredStorageState: PlaywrightStorageState = {
       cookies: [
@@ -130,9 +130,16 @@ describe('Deterministic session expiration and failure alerts', () => {
     const firstDeliveryCount = repo.pendingDeliveries.length;
     expect(firstDeliveryCount).toBeGreaterThan(0);
 
-    // Second failure shortly after (within cooldown)
+    // Second failure shortly after
     await execute.executeScrape(jobId, 'run-2');
-    expect(repo.pendingDeliveries.length).toBe(firstDeliveryCount); // No new deliveries!
+    expect(repo.pendingDeliveries.length).toBe(firstDeliveryCount);
+
+    // Subsequent failure days later without recovery still does not re-alert
+    await repo.updateJob(jobId, {
+      lastFailureAlertAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+    });
+    await execute.executeScrape(jobId, 'run-3');
+    expect(repo.pendingDeliveries.length).toBe(firstDeliveryCount);
   });
 
   it('detects auth rejection status codes post-navigation and flags session expiration', async () => {

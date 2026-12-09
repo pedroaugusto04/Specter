@@ -46,6 +46,7 @@ services:
     # Set DOCKER_IMAGE in the deployment environment, for example in .env.prod.
     image: ${DOCKER_IMAGE}
     container_name: specter-backend
+    init: true
     cap_drop:
       - ALL
     security_opt:

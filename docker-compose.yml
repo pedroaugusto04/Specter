@@ -39,6 +39,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: specter-backend
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: production

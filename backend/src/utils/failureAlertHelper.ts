@@ -6,8 +6,6 @@ import type { UpdateJobPatch } from '../repositories/jobRepository.js';
 import type { ScrapingJobEntity } from '../types/domain.js';
 import { logger } from './logger.js';
 
-export const FAILURE_ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
-
 export type FailureAlertJob = Pick<
   ScrapingJobEntity,
   | 'id'
@@ -47,15 +45,14 @@ export interface PreparedFailureAlert {
 }
 
 /**
- * Checks whether a failure alert is eligible to be sent, respecting the 24-hour cooldown.
+ * Checks whether a failure alert should be sent for the current failure incident.
+ * Only sends once per incident until a subsequent successful run or compilation
+ * clears `lastFailureAlertAt`.
  */
 export function shouldSendFailureAlert(
-  job: Pick<ScrapingJobEntity, 'lastFailureAlertAt'>,
-  nowMs = Date.now(),
-  cooldownMs = FAILURE_ALERT_COOLDOWN_MS
+  job: Pick<ScrapingJobEntity, 'lastFailureAlertAt'>
 ): boolean {
-  if (!job.lastFailureAlertAt) return true;
-  return nowMs - job.lastFailureAlertAt.getTime() >= cooldownMs;
+  return !job.lastFailureAlertAt;
 }
 
 /**
@@ -124,8 +121,8 @@ export function buildFailureAlert(options: BuildFailureAlertOptions): FailureAle
 }
 
 /**
- * Centralizes cooldown evaluation, alert payload construction, and outbox delivery preparation
- * for terminal monitor failures across ScrapeExecutionService and CompilationService.
+ * Centralizes once-per-incident eligibility, alert payload construction, and outbox delivery
+ * preparation for terminal monitor failures across ScrapeExecutionService and CompilationService.
  */
 export async function prepareTerminalFailureAlert(
   options: PrepareTerminalFailureAlertOptions

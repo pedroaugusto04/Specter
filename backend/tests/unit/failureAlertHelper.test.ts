@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FAILURE_ALERT_COOLDOWN_MS,
   buildFailureAlert,
   shouldSendFailureAlert,
 } from '../../src/utils/failureAlertHelper.js';
 
 describe('failureAlertHelper', () => {
   describe('shouldSendFailureAlert', () => {
-    it('returns true if no failure alert was ever sent', () => {
+    it('returns true if no failure alert has been sent for the current incident', () => {
       const job = { lastFailureAlertAt: null };
       expect(shouldSendFailureAlert(job)).toBe(true);
     });
 
-    it('returns false if a failure alert was sent recently (within cooldown)', () => {
+    it('returns false if a failure alert was already sent for the ongoing incident', () => {
       const now = Date.now();
       const job = { lastFailureAlertAt: new Date(now - 1000 * 60 * 60) }; // 1h ago
-      expect(shouldSendFailureAlert(job, now)).toBe(false);
+      expect(shouldSendFailureAlert(job)).toBe(false);
     });
 
-    it('returns true if the cooldown period has elapsed', () => {
+    it('continues returning false even days later until a successful run resets lastFailureAlertAt', () => {
       const now = Date.now();
       const job = {
-        lastFailureAlertAt: new Date(now - (FAILURE_ALERT_COOLDOWN_MS + 1000)),
+        lastFailureAlertAt: new Date(now - 7 * 24 * 60 * 60 * 1000), // 7 days ago
       };
-      expect(shouldSendFailureAlert(job, now)).toBe(true);
+      expect(shouldSendFailureAlert(job)).toBe(false);
     });
   });
 
